@@ -19,10 +19,14 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+// Acepta solo URLs de implementación de Apps Script: https://script.google.com/macros/s/ID/exec
+// o la variante de cuentas Workspace https://script.google.com/a/DOMINIO/s/ID/exec (o /a/macros/DOMINIO/s/ID/exec).
+const PATRON_RUTA_SCRIPT = /^\/(a\/)?macros\/([^/]+\/)?s\/[A-Za-z0-9_-]+\/exec\/?$/;
+
 function esUrlScriptValida(url) {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && u.hostname === 'script.google.com';
+    return u.protocol === 'https:' && u.hostname === 'script.google.com' && PATRON_RUTA_SCRIPT.test(u.pathname);
   } catch (e) { return false; }
 }
 
@@ -264,6 +268,7 @@ function enqueueOp(tipo, payload) {
 // (CORS), aunque el despliegue sea público. Probamos fetch primero y, si falla,
 // usamos un formulario oculto enviado a un iframe invisible, que no depende de CORS.
 async function callBackend(body) {
+  if (!esUrlScriptValida(CONFIG.scriptUrl)) throw new Error('URL de script inválida, no se envía nada');
   try {
     const res = await fetch(CONFIG.scriptUrl, {
       method: 'POST',
@@ -388,6 +393,7 @@ async function processQueue() {
 
 async function pullServerData() {
   if (CONFIG.demoMode || !CONFIG.scriptUrl || !CONFIG.token) return;
+  if (!esUrlScriptValida(CONFIG.scriptUrl)) { console.warn('URL de script inválida, no se sincroniza'); return; }
   try {
     const url = CONFIG.scriptUrl + (CONFIG.scriptUrl.includes('?') ? '&' : '?') +
       'accion=datos&token=' + encodeURIComponent(CONFIG.token);
