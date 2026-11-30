@@ -266,7 +266,8 @@ function enqueueOp(tipo, payload) {
 
 // Algunas cuentas de Google Workspace bloquean fetch() entre sitios hacia el backend
 // (CORS), aunque el despliegue sea público. Probamos fetch primero y, si falla,
-// usamos un formulario oculto enviado a un iframe invisible, que no depende de CORS.
+// mandamos la escritura por JSONP (la misma técnica que ya usamos para leer, que no
+// depende de CORS ni de cookies entre sitios, a diferencia de un formulario oculto).
 async function callBackend(body) {
   if (!esUrlScriptValida(CONFIG.scriptUrl)) throw new Error('URL de script inválida, no se envía nada');
   try {
@@ -278,44 +279,10 @@ async function callBackend(body) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return await res.json();
   } catch (fetchErr) {
-    await enviarPorFormularioOculto(CONFIG.scriptUrl, body);
-    return { ok: true };
+    const url = CONFIG.scriptUrl + (CONFIG.scriptUrl.includes('?') ? '&' : '?') +
+      'accion=escribir&datos=' + encodeURIComponent(JSON.stringify(body));
+    return await obtenerDatosPorJsonp(url);
   }
-}
-
-function enviarPorFormularioOculto(url, body) {
-  return new Promise((resolve) => {
-    const nombreIframe = 'iqr-envio-' + Date.now() + '-' + Math.floor(Math.random() * 1e6);
-    const iframe = document.createElement('iframe');
-    iframe.name = nombreIframe;
-    iframe.style.display = 'none';
-    document.body.appendChild(iframe);
-
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = url;
-    form.target = nombreIframe;
-    form.style.display = 'none';
-
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = 'data';
-    input.value = JSON.stringify(body);
-    form.appendChild(input);
-    document.body.appendChild(form);
-
-    let resuelto = false;
-    const limpiar = () => {
-      if (resuelto) return;
-      resuelto = true;
-      form.remove();
-      setTimeout(() => iframe.remove(), 500);
-      resolve();
-    };
-    iframe.addEventListener('load', limpiar, { once: true });
-    setTimeout(limpiar, 8000); // por si el evento load nunca llega
-    form.submit();
-  });
 }
 
 function obtenerDatosPorJsonp(url) {

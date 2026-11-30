@@ -156,6 +156,27 @@ function doGet(e) {
       listas: leerListas(ss),
     }, params.callback);
   }
+  if (params.accion === 'escribir') {
+    // Algunos navegadores (Safari en iPhone, sobre todo con cuentas de Google
+    // Workspace) bloquean tanto fetch() como un formulario oculto hacia esta
+    // aplicación web. Por eso las escrituras también se pueden mandar como un
+    // GET con los datos en la URL, igual que la lectura por JSONP.
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      let body;
+      try {
+        body = JSON.parse(params.datos);
+      } catch (err) {
+        return salidaDatos({ ok: false, error: 'Body inválido, se esperaba JSON' }, params.callback);
+      }
+      return salidaDatos(procesarEscritura(body), params.callback);
+    } catch (err) {
+      return salidaDatos({ ok: false, error: String(err) }, params.callback);
+    } finally {
+      lock.releaseLock();
+    }
+  }
   return ContentService.createTextOutput(
     'Inventario QR: backend activo. Usá la app web para conectarte (no esta URL directamente).'
   ).setMimeType(ContentService.MimeType.TEXT);
@@ -180,52 +201,53 @@ function doPost(e) {
   try {
     let body;
     try {
-      // El formulario oculto (usado cuando fetch() queda bloqueado por CORS) manda
-      // el JSON como un campo de formulario llamado "data"; si no viene así, se
-      // asume un POST directo con el JSON en el cuerpo (Content-Type: text/plain).
-      const crudo = (e.parameter && e.parameter.data) ? e.parameter.data : e.postData.contents;
-      body = JSON.parse(crudo);
+      body = JSON.parse(e.postData.contents);
     } catch (err) {
       return jsonOutput({ ok: false, error: 'Body inválido, se esperaba JSON' });
     }
-
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const configSheet = ss.getSheetByName(SHEET_CONFIG);
-    const tokenValido = getConfigValue(configSheet, 'token');
-    if (!body.token || body.token !== tokenValido) {
-      return jsonOutput({ ok: false, error: 'Token inválido' });
-    }
-
-    if (body.uuid && yaFueProcesado(ss, body.uuid)) {
-      return jsonOutput({ ok: true, duplicado: true });
-    }
-
-    let resultado;
-    switch (body.tipo) {
-      case 'alta':
-      case 'modificacion':
-        resultado = upsertInventario(ss, body.payload, body.tipo);
-        break;
-      case 'diccionario':
-        resultado = upsertDiccionario(ss, body.payload);
-        break;
-      case 'diccionario_borrar':
-        resultado = borrarDiccionario(ss, body.payload);
-        break;
-      case 'listas':
-        resultado = actualizarListas(ss, body.payload);
-        break;
-      default:
-        return jsonOutput({ ok: false, error: 'Tipo de operación desconocido: ' + body.tipo });
-    }
-
-    if (body.uuid) marcarProcesado(ss, body.uuid);
-    return jsonOutput(Object.assign({ ok: true }, resultado || {}));
+    return jsonOutput(procesarEscritura(body));
   } catch (err) {
     return jsonOutput({ ok: false, error: String(err) });
   } finally {
     lock.releaseLock();
   }
+}
+
+// Lógica compartida entre doPost (fetch normal) y doGet con accion=escribir
+// (respaldo por JSONP cuando fetch y los formularios ocultos quedan bloqueados).
+function procesarEscritura(body) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const configSheet = ss.getSheetByName(SHEET_CONFIG);
+  const tokenValido = getConfigValue(configSheet, 'token');
+  if (!body.token || body.token !== tokenValido) {
+    return { ok: false, error: 'Token inválido' };
+  }
+
+  if (body.uuid && yaFueProcesado(ss, body.uuid)) {
+    return { ok: true, duplicado: true };
+  }
+
+  let resultado;
+  switch (body.tipo) {
+    case 'alta':
+    case 'modificacion':
+      resultado = upsertInventario(ss, body.payload, body.tipo);
+      break;
+    case 'diccionario':
+      resultado = upsertDiccionario(ss, body.payload);
+      break;
+    case 'diccionario_borrar':
+      resultado = borrarDiccionario(ss, body.payload);
+      break;
+    case 'listas':
+      resultado = actualizarListas(ss, body.payload);
+      break;
+    default:
+      return { ok: false, error: 'Tipo de operación desconocido: ' + body.tipo };
+  }
+
+  if (body.uuid) marcarProcesado(ss, body.uuid);
+  return Object.assign({ ok: true }, resultado || {});
 }
 
 function jsonOutput(obj) {
