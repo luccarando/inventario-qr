@@ -58,13 +58,11 @@ Guardá en un lugar seguro:
 1. Creá un repositorio en GitHub (puede ser público o privado; si es privado, GitHub Pages
    necesita un plan que lo permita — si tenés dudas, usalo público, no hay datos sensibles en
    el código, solo en tu planilla).
-2. Subí la carpeta `/web` de este proyecto a la raíz del repositorio (o subí todo el proyecto,
-   no importa, lo único que tiene que quedar accesible por HTTPS es el contenido de `/web`).
+2. Subí todo el proyecto (tal cual está, con la carpeta `/docs` incluida) a un repositorio de GitHub.
 3. En el repositorio de GitHub: **Settings → Pages**.
-4. En "Source" elegí la rama (por ejemplo `main`) y la carpeta donde quedó `/web`
-   (si subiste `/web` a la raíz del repo, elegí `/ (root)`; si tu repo tiene además otras
-   carpetas como `apps-script`, lo más prolijo es crear un repo separado solo con el contenido
-   de `/web`, o usar la carpeta `/docs` — cualquiera de las dos formas funciona).
+4. En "Source" elegí **Deploy from a branch**, la rama `main` y la carpeta **`/docs`**
+   (GitHub Pages solo permite publicar desde `/ (root)` o desde `/docs`; por eso la app
+   vive en `/docs` en vez de `/docs`).
 5. Guardá. GitHub te va a dar una URL del tipo `https://tu-usuario.github.io/tu-repo/`.
    Puede tardar 1-2 minutos en estar disponible.
 6. Entrá a esa URL desde la compu para confirmar que carga (todavía sin conectar, es normal).
@@ -181,10 +179,10 @@ Si en el futuro cambian el archivo `Code.gs` (por ejemplo, si piden una mejora):
 5. La URL (la que termina en `/exec`) **no cambia**, así que no hay que tocar nada en los
    celulares de nadie.
 
-Para actualizar la app web (lo que está en `/web`), simplemente subí los archivos nuevos al
+Para actualizar la app web (lo que está en `/docs`), simplemente subí los archivos nuevos al
 repositorio de GitHub; GitHub Pages los publica solo en uno o dos minutos. Como la app usa un
 "service worker" para funcionar offline, puede tardar un restart de la app (cerrarla y
-volver a abrirla) en bajar la versión más nueva. Si cambiás archivos de `/web`, subí también
+volver a abrirla) en bajar la versión más nueva. Si cambiás archivos de `/docs`, subí también
 el número de versión en la primera línea de `sw.js` (`CACHE_VERSION`) para forzar la
 actualización en los celulares.
 
@@ -219,7 +217,7 @@ actualización en los celulares.
 ## Estructura del proyecto
 
 ```
-/web               → la app (PWA), lo que se sube a GitHub Pages
+/docs               → la app (PWA), lo que se sube a GitHub Pages
   index.html
   app.js
   styles.css
