@@ -19,6 +19,21 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+function esUrlScriptValida(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname === 'script.google.com';
+  } catch (e) { return false; }
+}
+
+function esUrlSheetValida(url) {
+  if (!url) return true; // campo opcional
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname === 'docs.google.com';
+  } catch (e) { return false; }
+}
+
 function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -669,7 +684,7 @@ function preguntarAprenderDiccionario(prefijo, categoria) {
 
 async function renderBuscar() {
   const linkSheet = document.getElementById('link-abrir-planilla');
-  if (CONFIG.sheetUrl) {
+  if (CONFIG.sheetUrl && esUrlSheetValida(CONFIG.sheetUrl)) {
     linkSheet.href = CONFIG.sheetUrl;
     linkSheet.style.display = '';
   } else {
@@ -846,6 +861,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const token = document.getElementById('ajustes-token').value.trim();
     const sheetUrl = document.getElementById('ajustes-sheeturl').value.trim();
     if (!scriptUrl || !token) { toast('Completá la URL del script y el token'); return; }
+    if (!esUrlScriptValida(scriptUrl)) { toast('La URL del script debe ser de script.google.com'); return; }
+    if (!esUrlSheetValida(sheetUrl)) { toast('La URL de la planilla debe ser de docs.google.com'); return; }
     updateConfig({ scriptUrl, token, sheetUrl, demoMode: false });
     toast('Conexión guardada, sincronizando…');
     pullServerData().then(() => { renderAjustes(); refreshTopbar(); });
@@ -949,13 +966,21 @@ async function revisarConfigCompartida() {
   try {
     const payload = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
     if (!payload.scriptUrl || !payload.token) return;
+    if (!esUrlScriptValida(payload.scriptUrl) || !esUrlSheetValida(payload.sheetUrl)) {
+      toast('El link de configuración no es válido (URL inesperada)');
+      return;
+    }
+    if (CONFIG.scriptUrl && CONFIG.scriptUrl !== payload.scriptUrl) {
+      toast('Ya tenés una conexión configurada; andá a Ajustes para reemplazarla si querés usar esta');
+      return;
+    }
     const back = document.createElement('div');
     back.className = 'modal-backdrop';
     back.innerHTML = `
       <div class="modal">
         <h2>Configuración recibida</h2>
         <p>¿Usar esta configuración de conexión?</p>
-        <p class="hint">Servidor: ${escapeHtml(payload.scriptUrl)}<br>Token: ${'•'.repeat(6)}</p>
+        <p class="hint">Servidor: ${escapeHtml(payload.scriptUrl)}<br>Planilla: ${escapeHtml(payload.sheetUrl || '—')}<br>Token: ${'•'.repeat(6)}</p>
         <div class="btn-row">
           <button class="btn ghost" id="cfg-no">Cancelar</button>
           <button class="btn primary" id="cfg-si">Usar esta configuración</button>
