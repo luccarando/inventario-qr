@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#2563eb">
+<title>Inventario QR</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <div class="topbar">
+    <span>👤 <strong id="topbar-usuario">—</strong></span>
+    <span>📍 <strong id="topbar-ubicacion">—</strong></span>
+    <span class="pill online" id="pill-conexion">🟢 En línea</span>
+    <span class="pill pending" id="pill-pendientes" style="display:none;">⏳ 0 pendientes</span>
+  </div>
+
+  <main>
+
+    <!-- ===================== PANTALLA: ESCÁNER ===================== -->
+    <section class="screen active" id="screen-escanear">
+      <h1>Escanear equipo</h1>
+      <div id="scanner-wrap">
+        <div id="qr-reader"></div>
+        <button class="torch-btn" id="btn-torch" title="Linterna">🔦</button>
+      </div>
+      <p class="error-text" id="scanner-error"></p>
+
+      <div class="card">
+        <button class="btn ghost" id="btn-foto">📷 Usar foto en vez de la cámara</button>
+        <input type="file" id="input-foto" accept="image/*" capture="environment" style="display:none;">
+
+        <label>O ingresá el código a mano</label>
+        <div class="manual-entry">
+          <input type="text" id="input-manual" placeholder="02'005'002'000197">
+          <button class="btn primary small" id="btn-manual-ir">Ir</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== PANTALLA: BUSCAR / LISTADO ===================== -->
+    <section class="screen" id="screen-buscar">
+      <h1>Buscar / Listado</h1>
+      <input type="search" id="input-buscar" placeholder="Buscar por código, marca o modelo…">
+      <div class="filters-row" style="margin-top:10px;">
+        <select id="filtro-categoria"></select>
+        <select id="filtro-ubicacion"></select>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;">
+        <input type="checkbox" id="chk-agrupar-prefijo" style="width:auto;">
+        Agrupar por prefijo (tipo de equipo)
+      </label>
+
+      <div class="card" id="lista-resultados" style="margin-top:14px;"></div>
+
+      <button class="btn primary" id="btn-descargar-excel">⬇️ Descargar Excel (.xlsx)</button>
+      <a id="link-abrir-planilla" href="#" target="_blank" rel="noopener" style="display:none;">
+        <button class="btn ghost" type="button">📄 Abrir Google Sheet</button>
+      </a>
+    </section>
+
+    <!-- ===================== PANTALLA: AJUSTES ===================== -->
+    <section class="screen" id="screen-ajustes">
+      <h1>Ajustes</h1>
+
+      <div class="card">
+        <h2>Tu nombre</h2>
+        <form id="form-ajustes-usuario">
+          <input type="text" id="ajustes-usuario" placeholder="Tu nombre">
+          <button class="btn primary" type="submit" style="margin-top:10px;">Guardar nombre</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Conexión con la planilla</h2>
+        <p class="hint" id="ajustes-pendientes"></p>
+        <form id="form-ajustes-conexion">
+          <label>URL de la aplicación web (Apps Script)</label>
+          <input type="url" id="ajustes-scripturl" placeholder="https://script.google.com/macros/s/AAAA.../exec">
+          <label>Token de acceso</label>
+          <input type="text" id="ajustes-token" placeholder="Token que te pasó quien hizo setup()">
+          <label>URL de la Google Sheet (opcional, para el botón "Abrir planilla")</label>
+          <input type="url" id="ajustes-sheeturl" placeholder="https://docs.google.com/spreadsheets/d/...">
+          <button class="btn primary" type="submit" style="margin-top:12px;">Guardar conexión</button>
+        </form>
+        <button class="btn ghost" id="btn-sincronizar-ahora">🔄 Sincronizar ahora</button>
+        <button class="btn ghost" id="btn-compartir-config">📤 Compartir configuración (QR / link)</button>
+        <button class="btn ghost" id="btn-escanear-config">📥 Escanear QR de configuración</button>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:14px;">
+          <input type="checkbox" id="ajustes-demo" style="width:auto;">
+          Modo demo (datos de ejemplo, sin conexión a ninguna planilla)
+        </label>
+      </div>
+
+      <div class="card">
+        <h2>Diccionario de prefijos</h2>
+        <p class="hint">Reglas que indican qué categoría corresponde a cada prefijo de código.</p>
+        <div id="lista-diccionario"></div>
+
+        <h3 style="margin-top:18px;">Agregar regla</h3>
+        <form id="form-diccionario-nuevo">
+          <label>Prefijo (ej: 02'005'002)</label>
+          <input type="text" id="dicc-prefijo" placeholder="02'005'002">
+          <label>Categoría</label>
+          <input type="text" id="dicc-categoria" placeholder="Notebooks">
+          <button class="btn primary small" type="submit" style="margin-top:10px;">Agregar</button>
+        </form>
+
+        <h3 style="margin-top:18px;">Importar tabla completa</h3>
+        <p class="hint">Pegá líneas con "prefijo, categoría" (una por línea).</p>
+        <form id="form-diccionario-pegar">
+          <textarea id="dicc-pegar-texto" placeholder="02'005'002, Notebooks&#10;05'001'005, Fuentes"></textarea>
+          <button class="btn ghost" type="submit" style="margin-top:10px;">Importar</button>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="tabbar">
+    <button data-screen="screen-escanear" class="active"><span class="icon">📷</span>Escanear</button>
+    <button data-screen="screen-buscar"><span class="icon">🔍</span>Buscar</button>
+    <button data-screen="screen-ajustes"><span class="icon">⚙️</span>Ajustes</button>
+  </nav>
+
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal" id="modal-content"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="lib/html5-qrcode.min.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<script src="lib/qrcode.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

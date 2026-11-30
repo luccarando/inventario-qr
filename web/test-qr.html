@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Códigos QR de prueba — Inventario QR</title>
+<style>
+  body { font-family: -apple-system, Arial, sans-serif; background: #f4f6fb; color: #0f1626; margin: 0; padding: 20px; }
+  h1 { font-size: 20px; }
+  p.intro { color: #5b6477; max-width: 700px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 20px; }
+  .card { background: #fff; border: 1px solid #d9deea; border-radius: 12px; padding: 14px; text-align: center; }
+  .card .qr { display: flex; justify-content: center; margin-bottom: 8px; }
+  .card .codigo { font-family: monospace; font-weight: 600; word-break: break-all; }
+  .card .desc { font-size: 12px; color: #5b6477; margin-top: 4px; }
+  @media print {
+    body { background: #fff; }
+    .no-print { display: none; }
+    .card { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+  <h1>Códigos QR de prueba</h1>
+  <p class="intro no-print">
+    Esta página genera QR de prueba para ensayar el escáner de Inventario QR: tres códigos reales de ejemplo,
+    algunos inventados nuevos, un código repetido (para probar la detección de duplicados) y uno con formato
+    incorrecto (para probar el aviso de formato inválido). Se puede imprimir esta página o mostrarla en otra
+    pantalla para escanearla con el celular.
+  </p>
+  <button class="no-print" onclick="window.print()" style="padding:10px 16px;border-radius:8px;border:1px solid #d9deea;background:#2563eb;color:#fff;font-weight:600;">
+    🖨️ Imprimir esta página
+  </button>
+
+  <div class="grid" id="grid"></div>
+
+  <script src="lib/qrcode.min.js"></script>
+  <script>
+    const CODIGOS = [
+      { codigo: "02'005'002'000197", desc: "Real — Notebook" },
+      { codigo: "02'005'001'000385", desc: "Real — CPU" },
+      { codigo: "05'001'005'000010", desc: "Real — Fuente" },
+      { codigo: "02'005'002'000501", desc: "Inventado — Notebook nueva" },
+      { codigo: "02'005'001'000502", desc: "Inventado — CPU nueva" },
+      { codigo: "05'001'005'000503", desc: "Inventado — Fuente nueva" },
+      { codigo: "09'010'003'000777", desc: "Inventado — prefijo no está en el Diccionario (para probar el aprendizaje)" },
+      { codigo: "02'005'002'000197", desc: "Repetido a propósito — debería avisar que ya existe" },
+      { codigo: "02-005-19", desc: "Formato incorrecto a propósito (debería guardar con aviso)" },
+    ];
+
+    const grid = document.getElementById('grid');
+    CODIGOS.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const qrDiv = document.createElement('div');
+      qrDiv.className = 'qr';
+      qrDiv.id = 'qr-' + idx;
+      card.appendChild(qrDiv);
+      const codigoEl = document.createElement('div');
+      codigoEl.className = 'codigo';
+      codigoEl.textContent = item.codigo;
+      card.appendChild(codigoEl);
+      const descEl = document.createElement('div');
+      descEl.className = 'desc';
+      descEl.textContent = item.desc;
+      card.appendChild(descEl);
+      grid.appendChild(card);
+      new QRCode(qrDiv, { text: item.codigo, width: 160, height: 160 });
+    });
+  </script>
+</body>
+</html>
