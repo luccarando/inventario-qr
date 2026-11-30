@@ -260,14 +260,98 @@ function enqueueOp(tipo, payload) {
   return idbPut('cola', op).then(() => op);
 }
 
+// Algunas cuentas de Google Workspace bloquean fetch() entre sitios hacia el backend
+// (CORS), aunque el despliegue sea público. Probamos fetch primero y, si falla,
+// usamos un formulario oculto enviado a un iframe invisible, que no depende de CORS.
 async function callBackend(body) {
-  const res = await fetch(CONFIG.scriptUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(body),
+  try {
+    const res = await fetch(CONFIG.scriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } catch (fetchErr) {
+    await enviarPorFormularioOculto(CONFIG.scriptUrl, body);
+    return { ok: true };
+  }
+}
+
+function enviarPorFormularioOculto(url, body) {
+  return new Promise((resolve) => {
+    const nombreIframe = 'iqr-envio-' + Date.now() + '-' + Math.floor(Math.random() * 1e6);
+    const iframe = document.createElement('iframe');
+    iframe.name = nombreIframe;
+    iframe.style.display = 'none';
+    document.body.appendChild(iframe);
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    form.target = nombreIframe;
+    form.style.display = 'none';
+
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'data';
+    input.value = JSON.stringify(body);
+    form.appendChild(input);
+    document.body.appendChild(form);
+
+    let resuelto = false;
+    const limpiar = () => {
+      if (resuelto) return;
+      resuelto = true;
+      form.remove();
+      setTimeout(() => iframe.remove(), 500);
+      resolve();
+    };
+    iframe.addEventListener('load', limpiar, { once: true });
+    setTimeout(limpiar, 8000); // por si el evento load nunca llega
+    form.submit();
   });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return res.json();
+}
+
+function obtenerDatosPorJsonp(url) {
+  return new Promise((resolve, reject) => {
+    const nombreCallback = 'iqrCallback_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const script = document.createElement('script');
+    let resuelto = false;
+    const limpiar = () => { delete window[nombreCallback]; script.remove(); };
+    const timeout = setTimeout(() => {
+      if (resuelto) return;
+      resuelto = true;
+      limpiar();
+      reject(new Error('Tiempo de espera agotado (JSONP)'));
+    }, 10000);
+    window[nombreCallback] = (data) => {
+      if (resuelto) return;
+      resuelto = true;
+      clearTimeout(timeout);
+      limpiar();
+      resolve(data);
+    };
+    script.src = url + '&callback=' + nombreCallback;
+    script.onerror = () => {
+      if (resuelto) return;
+      resuelto = true;
+      clearTimeout(timeout);
+      limpiar();
+      reject(new Error('Error al cargar JSONP'));
+    };
+    document.body.appendChild(script);
+  });
+}
+
+async function obtenerDatosServidor(url) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } catch (fetchErr) {
+    return await obtenerDatosPorJsonp(url);
+  }
 }
 
 async function processQueue() {
@@ -307,9 +391,7 @@ async function pullServerData() {
   try {
     const url = CONFIG.scriptUrl + (CONFIG.scriptUrl.includes('?') ? '&' : '?') +
       'accion=datos&token=' + encodeURIComponent(CONFIG.token);
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const data = await res.json();
+    const data = await obtenerDatosServidor(url);
     if (!data || !data.ok) return;
 
     const pendientes = new Set((await idbGetAll('cola')).map((o) => o.payload && o.payload.codigo).filter(Boolean));

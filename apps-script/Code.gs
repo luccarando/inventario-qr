@@ -147,18 +147,28 @@ function doGet(e) {
     const configSheet = ss.getSheetByName(SHEET_CONFIG);
     const tokenValido = getConfigValue(configSheet, 'token');
     if (params.token !== tokenValido) {
-      return jsonOutput({ ok: false, error: 'Token inválido' });
+      return salidaDatos({ ok: false, error: 'Token inválido' }, params.callback);
     }
-    return jsonOutput({
+    return salidaDatos({
       ok: true,
       inventario: leerInventario(ss),
       diccionario: leerDiccionario(ss),
       listas: leerListas(ss),
-    });
+    }, params.callback);
   }
   return ContentService.createTextOutput(
     'Inventario QR: backend activo. Usá la app web para conectarte (no esta URL directamente).'
   ).setMimeType(ContentService.MimeType.TEXT);
+}
+
+// Algunas cuentas de Google (Workspace) bloquean fetch() entre sitios hacia esta
+// aplicación web por CORS. Si el cliente pide "callback", respondemos en formato
+// JSONP (una llamada a esa función con los datos), que no depende de CORS.
+function salidaDatos(obj, callback) {
+  if (!callback) return jsonOutput(obj);
+  const nombreSeguro = String(callback).replace(/[^a-zA-Z0-9_$]/g, '');
+  return ContentService.createTextOutput(nombreSeguro + '(' + JSON.stringify(obj) + ')')
+    .setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
 /* ======================================================================
@@ -170,7 +180,11 @@ function doPost(e) {
   try {
     let body;
     try {
-      body = JSON.parse(e.postData.contents);
+      // El formulario oculto (usado cuando fetch() queda bloqueado por CORS) manda
+      // el JSON como un campo de formulario llamado "data"; si no viene así, se
+      // asume un POST directo con el JSON en el cuerpo (Content-Type: text/plain).
+      const crudo = (e.parameter && e.parameter.data) ? e.parameter.data : e.postData.contents;
+      body = JSON.parse(crudo);
     } catch (err) {
       return jsonOutput({ ok: false, error: 'Body inválido, se esperaba JSON' });
     }
