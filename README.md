@@ -211,6 +211,15 @@ actualización en los celulares.
   cerrarla) y volvé a abrirla; o revisá que subiste el `CACHE_VERSION` nuevo en `sw.js`.
 - **Quiero ver los datos en Excel**: desde la pantalla "Buscar", botón "Descargar Excel", o
   directamente desde Google Sheets: Archivo → Descargar → Microsoft Excel (.xlsx).
+- **Se guarda "bien" en el celular pero nunca aparece en la planilla**: esto pasa si la Google
+  Sheet y el script están en una cuenta de Google institucional (Workspace de una escuela,
+  empresa, etc.). Esas cuentas suelen exigir que quien hace el pedido esté con una sesión de
+  Google iniciada, cosa que la app no puede resolver sola, y el guardado falla en silencio.
+  La solución es usar una cuenta de Gmail personal (no institucional) para la Google Sheet y
+  el Apps Script (Parte 1 de esta guía) — ahí "Cualquier usuario" es realmente público.
+- **El botón de la linterna no hace nada**: el control de linterna por web solo lo soportan
+  bien los navegadores basados en Chrome. En Android, instalá la app con **Chrome** en vez de
+  Firefox. En iPhone, Safari sí lo soporta (en modelos con linterna).
 
 ---
 

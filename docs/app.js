@@ -480,12 +480,20 @@ async function stopScanner() {
 
 async function toggleTorch() {
   if (!html5Qr || !scannerActivo) return;
+  const deseado = !torchOn;
   try {
-    torchOn = !torchOn;
-    await html5Qr.applyVideoConstraints({ advanced: [{ torch: torchOn }] });
+    await html5Qr.applyVideoConstraints({ advanced: [{ torch: deseado }] });
+    // Algunos navegadores (ej. Firefox para Android) aceptan la restricción sin
+    // error pero la ignoran en silencio; por eso verificamos el estado real.
+    let aplicado = true;
+    try {
+      const settings = html5Qr.getRunningTrackSettings && html5Qr.getRunningTrackSettings();
+      if (settings && 'torch' in settings) aplicado = settings.torch === deseado;
+    } catch (e2) { /* si no se puede verificar, confiamos en que no tiró error */ }
+    if (!aplicado) throw new Error('No se aplicó el cambio');
+    torchOn = deseado;
   } catch (e) {
-    torchOn = false;
-    toast('Este dispositivo no permite controlar la linterna');
+    toast('Este navegador no permite controlar la linterna (probá con Chrome)');
   }
 }
 
