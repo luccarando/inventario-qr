@@ -271,21 +271,34 @@ function enqueueOp(tipo, payload) {
 async function callBackend(body) {
   if (!esUrlScriptValida(CONFIG.scriptUrl)) throw new Error('URL de script inválida, no se envía nada');
   try {
-    const res = await fetch(CONFIG.scriptUrl, {
+    return await fetchConLimite(CONFIG.scriptUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body),
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return await res.json();
+    }, 8000);
   } catch (fetchErr) {
     const url = CONFIG.scriptUrl + (CONFIG.scriptUrl.includes('?') ? '&' : '?') +
       'accion=escribir&datos=' + encodeURIComponent(JSON.stringify(body));
-    return await obtenerDatosPorJsonp(url);
+    return await obtenerDatosPorJsonp(url, 20000);
   }
 }
 
-function obtenerDatosPorJsonp(url) {
+// fetch con límite de tiempo propio: en redes lentas o inestables, fetch() puede
+// quedar "colgado" mucho más que lo razonable antes de fallar solo; esto evita
+// esperar de más antes de pasar al respaldo por JSONP.
+async function fetchConLimite(url, opciones, limiteMs) {
+  const control = new AbortController();
+  const timeout = setTimeout(() => control.abort(), limiteMs);
+  try {
+    const res = await fetch(url, Object.assign({}, opciones, { signal: control.signal }));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function obtenerDatosPorJsonp(url, limiteMs) {
   return new Promise((resolve, reject) => {
     const nombreCallback = 'iqrCallback_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
     const script = document.createElement('script');
@@ -296,7 +309,7 @@ function obtenerDatosPorJsonp(url) {
       resuelto = true;
       limpiar();
       reject(new Error('Tiempo de espera agotado (JSONP)'));
-    }, 10000);
+    }, limiteMs || 20000);
     window[nombreCallback] = (data) => {
       if (resuelto) return;
       resuelto = true;
@@ -318,11 +331,9 @@ function obtenerDatosPorJsonp(url) {
 
 async function obtenerDatosServidor(url) {
   try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return await res.json();
+    return await fetchConLimite(url, {}, 8000);
   } catch (fetchErr) {
-    return await obtenerDatosPorJsonp(url);
+    return await obtenerDatosPorJsonp(url, 20000);
   }
 }
 
@@ -336,18 +347,30 @@ async function processQueue() {
     let ops = await idbGetAll('cola');
     ops.sort((a, b) => a.timestamp - b.timestamp);
     for (const op of ops) {
-      try {
-        const resp = await callBackend({ token: CONFIG.token, uuid: op.uuid, tipo: op.tipo, payload: op.payload });
-        if (resp && resp.ok) {
-          await idbDelete('cola', op.uuid);
-        } else {
-          console.warn('El servidor rechazó la operación', op, resp);
-          toast('Error al sincronizar: ' + ((resp && resp.error) || 'desconocido'));
-          await idbDelete('cola', op.uuid); // evita bucles con datos inválidos
+      let resp;
+      let error;
+      // Un reintento inmediato antes de rendirse: en redes lentas o inestables,
+      // el primer intento a veces falla solo por timing.
+      for (let intento = 0; intento < 2; intento++) {
+        try {
+          resp = await callBackend({ token: CONFIG.token, uuid: op.uuid, tipo: op.tipo, payload: op.payload });
+          error = null;
+          break;
+        } catch (err) {
+          error = err;
         }
-      } catch (networkErr) {
-        console.warn('Sin conexión durante la sincronización, se reintentará después', networkErr);
+      }
+      if (error) {
+        console.warn('No se pudo sincronizar (se reintentará después)', op, error);
+        toast('No se pudo sincronizar un cambio, se va a reintentar después');
         break;
+      }
+      if (resp && resp.ok) {
+        await idbDelete('cola', op.uuid);
+      } else {
+        console.warn('El servidor rechazó la operación', op, resp);
+        toast('Error al sincronizar: ' + ((resp && resp.error) || 'desconocido'));
+        await idbDelete('cola', op.uuid); // evita bucles con datos inválidos
       }
     }
     await pullServerData();

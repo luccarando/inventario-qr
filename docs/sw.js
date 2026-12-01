@@ -1,7 +1,7 @@
 // Service worker de Inventario QR.
 // Subí el número de CACHE_VERSION cada vez que cambies archivos de /docs
 // para forzar a los teléfonos a descargar la versión nueva.
-const CACHE_VERSION = 'inventario-qr-v3';
+const CACHE_VERSION = 'inventario-qr-v4';
 
 const ASSETS = [
   './',
