@@ -346,6 +346,7 @@ async function processQueue() {
   try {
     let ops = await idbGetAll('cola');
     ops.sort((a, b) => a.timestamp - b.timestamp);
+    let huboError = false;
     for (const op of ops) {
       let resp;
       let error;
@@ -361,8 +362,11 @@ async function processQueue() {
         }
       }
       if (error) {
+        const mensajeError = (error && error.message) ? error.message : 'error desconocido';
         console.warn('No se pudo sincronizar (se reintentará después)', op, error);
-        toast('No se pudo sincronizar un cambio, se va a reintentar después');
+        toast('No se pudo sincronizar: ' + mensajeError, 6000);
+        updateConfig({ ultimoErrorSync: { mensaje: mensajeError, fecha: nowIso() } });
+        huboError = true;
         break;
       }
       if (resp && resp.ok) {
@@ -373,6 +377,7 @@ async function processQueue() {
         await idbDelete('cola', op.uuid); // evita bucles con datos inválidos
       }
     }
+    if (!huboError && CONFIG.ultimoErrorSync) updateConfig({ ultimoErrorSync: null });
     await pullServerData();
   } finally {
     isSyncing = false;
@@ -882,7 +887,11 @@ async function renderAjustes() {
   document.getElementById('ajustes-sheeturl').value = CONFIG.sheetUrl || '';
   document.getElementById('ajustes-demo').checked = !!CONFIG.demoMode;
   const pendientes = await queueCount();
-  document.getElementById('ajustes-pendientes').textContent = CONFIG.demoMode ? 'Modo demo (sin sincronización)' : `${pendientes} operación(es) pendiente(s)`;
+  let textoPendientes = CONFIG.demoMode ? 'Modo demo (sin sincronización)' : `${pendientes} operación(es) pendiente(s)`;
+  if (!CONFIG.demoMode && CONFIG.ultimoErrorSync) {
+    textoPendientes += ` — último error: "${CONFIG.ultimoErrorSync.mensaje}" (${new Date(CONFIG.ultimoErrorSync.fecha).toLocaleString('es-AR')})`;
+  }
+  document.getElementById('ajustes-pendientes').textContent = textoPendientes;
   await renderDiccionarioAjustes();
 }
 
